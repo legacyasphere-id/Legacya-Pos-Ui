@@ -4,11 +4,18 @@ Browser end-to-end tests, kept separate from the Vitest unit/service suite.
 Specs are named `*.e2e.ts` so `vitest run` never collects them; Playwright
 picks them up via `playwright.config.ts` (`testMatch: **/*.e2e.ts`).
 
+> **Runner not committed.** `@playwright/test` is intentionally **not** a
+> committed devDependency (keeps `package-lock.json` in sync for CI's
+> `npm ci`). Install it before running:
+>
+> ```bash
+> npm i -D @playwright/test
+> npx playwright install chromium   # browser binaries (one-time)
+> ```
+
 ## Run
 
 ```bash
-npm install
-npx playwright install chromium        # one-time: browser binaries
 npm run test:e2e
 ```
 
