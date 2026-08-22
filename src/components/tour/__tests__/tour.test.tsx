@@ -5,7 +5,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import React from 'react';
-import TourProvider, { TOUR_STORAGE_KEY, TOUR_STEPS, useTourContext } from '../TourProvider';
+import TourProvider, {
+  TOUR_STORAGE_KEY,
+  TOUR_STEPS,
+  CASHIER_STEPS,
+  useTourContext,
+} from '../TourProvider';
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -44,6 +49,40 @@ describe('TOUR_STEPS', () => {
     expect(ids).toContain('products-nav');
     expect(ids).toContain('inventory-nav');
     expect(ids).toContain('cashier-nav');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// CASHIER_STEPS constant
+// ---------------------------------------------------------------------------
+
+describe('CASHIER_STEPS', () => {
+  it('has 4 steps', () => {
+    expect(CASHIER_STEPS).toHaveLength(4);
+  });
+
+  it('starts with sidebar-nav', () => {
+    expect(CASHIER_STEPS[0].id).toBe('sidebar-nav');
+  });
+
+  it('focuses on cashier-relevant anchors', () => {
+    const ids = CASHIER_STEPS.map((s) => s.id);
+    expect(ids).toContain('cashier-nav');
+    expect(ids).toContain('inventory-nav');
+  });
+
+  it('only references anchors registered by Sidebar/Dashboard', () => {
+    const registered = new Set([
+      'sidebar-nav',
+      'dashboard-stats',
+      'products-nav',
+      'inventory-nav',
+      'cashier-nav',
+      'settings-nav',
+    ]);
+    for (const step of CASHIER_STEPS) {
+      expect(registered.has(step.id)).toBe(true);
+    }
   });
 });
 
@@ -228,5 +267,35 @@ describe('TourProvider — non-owner guard', () => {
       result.current.startTour();
     });
     expect(result.current.active).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Cashier role
+// ---------------------------------------------------------------------------
+
+describe('TourProvider — cashier role', () => {
+  beforeEach(async () => {
+    localStorage.clear();
+    const { useAuthStore } = await import('../../../store/auth.store');
+    (useAuthStore as unknown as ReturnType<typeof vi.fn>).mockImplementation(
+      (selector: (s: { profile: { role: string } | null }) => unknown) =>
+        selector({ profile: { role: 'cashier' } }),
+    );
+  });
+
+  it('serves the cashier step set', () => {
+    const { result } = renderHook(() => useTourContext(), { wrapper });
+    expect(result.current.totalSteps).toBe(CASHIER_STEPS.length);
+    expect(result.current.steps[0].id).toBe('sidebar-nav');
+  });
+
+  it('startTour activates the tour for cashiers', () => {
+    const { result } = renderHook(() => useTourContext(), { wrapper });
+    act(() => {
+      result.current.startTour();
+    });
+    expect(result.current.active).toBe(true);
+    expect(result.current.currentStep).toBe(0);
   });
 });

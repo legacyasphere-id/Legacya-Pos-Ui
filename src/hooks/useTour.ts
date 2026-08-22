@@ -17,7 +17,7 @@ export interface TourControls {
   skip: () => void;
   /** Complete the tour — writes completion key to localStorage, closes tour */
   complete: () => void;
-  /** Manually start the tour (owner role only; no-op for other roles) */
+  /** Manually start the tour (roles with a defined tour — owner/cashier; no-op otherwise) */
   startTour: () => void;
 }
 
