@@ -3,6 +3,10 @@ Generated: 2026-06-18
 Branch: sprint0/typescript-foundation  
 Tag: pre-sprint0-cleanup  
 
+> Archived: this is a one-time Sprint 0 authorization-gate snapshot. Its
+> "lint/TypeScript not yet configured" status is historical — both are set up
+> now. Kept for provenance; not a description of current repo state.
+
 ---
 
 ## 1. Build Status
