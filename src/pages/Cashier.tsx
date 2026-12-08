@@ -32,6 +32,7 @@ import {
   type CheckoutItem,
 } from '../services/transactionService';
 import { supabase } from '../lib/supabaseClient';
+import { useLedgerStreamStore } from '../store/ledgerStream.store';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -85,6 +86,18 @@ const POSCashier: React.FC = () => {
   const [search, setSearch] = useState('');
   const [charging, setCharging] = useState(false);
   const [toast, setToast] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const ledgerConfig = useLedgerStreamStore((s) => s.config);
+  const ledgerOutbox = useLedgerStreamStore((s) => s.outbox);
+  const ledgerSyncing = useLedgerStreamStore((s) => s.syncing);
+  const shiftSales = useLedgerStreamStore((s) => s.shiftSales);
+  const recordAndStreamSale = useLedgerStreamStore((s) => s.recordAndStreamSale);
+  const closeShiftAndStream = useLedgerStreamStore((s) => s.closeShiftAndStream);
+  const retryAllPending = useLedgerStreamStore((s) => s.retryAllPending);
+
+  const pendingStreamCount = useMemo(
+    () => ledgerOutbox.filter((r) => r.status === 'queued' || r.status === 'failed').length,
+    [ledgerOutbox],
+  );
 
   const loadData = useCallback(async () => {
     try {
@@ -192,17 +205,26 @@ const POSCashier: React.FC = () => {
         line_total: i.price * i.qty,
       }));
 
+      const checkoutTotals = {
+        subtotal,
+        discount_id: discountId,
+        discount_amount: discountAmt,
+        tax_amount: tax,
+        grand_total: total,
+      };
+
       const txn = await transactionService.checkout(
         items,
-        {
-          subtotal,
-          discount_id: discountId,
-          discount_amount: discountAmt,
-          tax_amount: tax,
-          grand_total: total,
-        },
+        checkoutTotals,
         payment !== 'cash' ? `Payment: ${payment}` : undefined,
       );
+
+      void recordAndStreamSale({
+        txnNo: txn.txn_no,
+        items,
+        totals: checkoutTotals,
+        paymentMethod: payment,
+      });
 
       setToast({ kind: 'ok', text: `${txn.txn_no} · Paid ${fmtIDR(total)}` });
       setCart([]);
@@ -247,6 +269,22 @@ const POSCashier: React.FC = () => {
           <Badge tone="success" dot size="lg">
             Online · Live
           </Badge>
+          {ledgerConfig.enabled &&
+            (pendingStreamCount > 0 ? (
+              <button
+                type="button"
+                onClick={() => void retryAllPending()}
+                title="Click to retry pending Legacya Ledger events"
+              >
+                <Badge tone="warning" dot size="lg">
+                  Ledger {pendingStreamCount} Queued
+                </Badge>
+              </button>
+            ) : (
+              <Badge tone="primary" dot size="lg">
+                {ledgerSyncing ? 'Ledger Syncing...' : 'Ledger Stream'}
+              </Badge>
+            ))}
         </div>
 
         <div className="px-4 pt-3 pb-2 flex items-center gap-2 overflow-x-auto">
@@ -513,14 +551,26 @@ const POSCashier: React.FC = () => {
           </div>
         </Card>
 
-        {/* Recent transactions */}
-        {recentTxns.length > 0 && (
+        {/* Recent transactions & shift stream action */}
+        {(recentTxns.length > 0 || shiftSales.length > 0) && (
           <Card className="p-3">
-            <div className="flex items-center gap-2 mb-2">
-              <Clock size={13} className="text-ink-muted" />
-              <p className="text-[11px] font-semibold text-ink-muted uppercase tracking-wider">
-                Recent
-              </p>
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <div className="flex items-center gap-2">
+                <Clock size={13} className="text-ink-muted" />
+                <p className="text-[11px] font-semibold text-ink-muted uppercase tracking-wider">
+                  Recent
+                </p>
+              </div>
+              {shiftSales.length > 0 && (
+                <button
+                  type="button"
+                  disabled={ledgerSyncing}
+                  onClick={() => void closeShiftAndStream()}
+                  className="text-[11px] font-bold text-primary-text hover:text-ink transition-colors tabular-nums"
+                >
+                  Close Shift ({shiftSales.length})
+                </button>
+              )}
             </div>
             <div className="space-y-1.5">
               {recentTxns.map((txn) => (
